@@ -18,7 +18,7 @@ export default defineConfig({
         display: 'standalone',
         icons: [
           {
-            src: '/favicon.svg',
+            src: '/appp icon.svg',
             sizes: 'any',
             type: 'image/svg+xml',
             purpose: 'any maskable',
