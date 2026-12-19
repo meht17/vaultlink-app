@@ -33,6 +33,7 @@ import {
 } from 'lucide-react';
 
 // Helper to format timestamps nicely
+import { registerUser, loginUser } from './database/authService';
 const formatTime = (date) => {
   return date.toLocaleTimeString('en-IN', {
     hour: '2-digit',
@@ -413,38 +414,58 @@ export default function App() {
     return () => clearInterval(interval);
   }, [activeOtp]);
 
-  // STEP 1 HANDLERS
-  const handleQuickDemoFill = () => {
-    setAuthMode('signin');
-    setEmail('mehtab@vaultlink.in');
-    setPassword('VaultDemo#2026');
-    setAuthError('');
-  };
-
-  const handleAuthSubmit = (e) => {
+const handleAuthSubmit = async (e) => {
     e.preventDefault();
     if (!email.trim() || !password.trim()) {
-      setAuthError('Please enter your email and password (or click Quick-Fill Demo).');
+      setAuthError('Please enter your email and password.');
       return;
     }
     if (authMode === 'signup' && !fullName.trim()) {
       setAuthError('Please enter your full name to create an account.');
       return;
     }
+    if (password.length < 6) {
+      setAuthError('Password must be at least 6 characters.');
+      return;
+    }
+
     setAuthError('');
     setIsAuthenticating(true);
-    setTimeout(() => {
-      setIsAuthenticating(false);
-      const displayName =
-        authMode === 'signup'
-          ? fullName.trim()
-          : email.split('@')[0].replace(/^\w/, (c) => c.toUpperCase());
-      setUserProfile({ name: displayName, email: email.trim() });
-      addSerialLog('AUTH', `Session verified for ${email.trim()}`);
-      setStep(2);
-    }, 750);
-  };
 
+    try {
+      let user;
+      if (authMode === 'signup') {
+        user = await registerUser(fullName.trim(), email.trim(), password);
+      } else {
+        user = await loginUser(email.trim(), password);
+      }
+
+      const displayName =
+        user.displayName ||
+        email.split('@')[0].replace(/^\w/, (c) => c.toUpperCase());
+
+      setUserProfile({ name: displayName, email: user.email });
+      addSerialLog('AUTH', `Firebase session verified for ${user.email}`);
+      setStep(2);
+    } catch (err) {
+      const code = err?.code || '';
+      if (code === 'auth/email-already-in-use') {
+        setAuthError('An account with this email already exists. Switch to Sign In.');
+      } else if (
+        code === 'auth/invalid-credential' ||
+        code === 'auth/wrong-password' ||
+        code === 'auth/user-not-found'
+      ) {
+        setAuthError('Invalid email or password.');
+      } else if (code === 'auth/invalid-email') {
+        setAuthError('Please enter a valid email address.');
+      } else {
+        setAuthError(err?.message || 'Authentication failed. Please try again.');
+      }
+    } finally {
+      setIsAuthenticating(false);
+    }
+  };
   // STEP 2 HANDLERS
   const handleRescan = () => {
     setIsScanning(true);
@@ -775,17 +796,6 @@ export default function App() {
                     Create Account
                   </button>
                 </div>
-
-                {/* Demo Quick-Fill Button */}
-                <button
-                  type="button"
-                  onClick={handleQuickDemoFill}
-                  className="w-full mb-5 flex items-center justify-center gap-2 py-2.5 px-3 rounded-lg text-xs font-mono font-bold bg-[#B8862D]/12 hover:bg-[#B8862D]/20 text-[#7A5615] border border-[#B8862D]/40 transition-all"
-                >
-                  <Sparkles className="w-3.5 h-3.5 text-[#B8862D]" />
-                  DEMO FILL: mehtab@vaultlink.in
-                </button>
-
                 <form onSubmit={handleAuthSubmit} className="space-y-4">
                   {authMode === 'signup' && (
                     <div>
