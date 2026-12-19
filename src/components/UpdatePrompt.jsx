@@ -9,9 +9,33 @@ export default function UpdatePrompt() {
   } = useRegisterSW({
     onRegisteredSW(swUrl, registration) {
       if (!registration) return;
-      setInterval(() => {
-        registration.update();
-      }, 30 * 60 * 1000);
+
+      const checkForUpdate = async () => {
+        if (registration.installing || !navigator.onLine) return;
+        try {
+          const resp = await fetch(swUrl, {
+            cache: 'no-store',
+            headers: {
+              'cache-control': 'no-cache',
+            },
+          });
+          if (resp?.status === 200) {
+            await registration.update();
+          }
+        } catch {
+          // Offline or network hiccup — skip silently
+        }
+      };
+
+      // Check immediately when the app opens and whenever user returns to it
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible') {
+          checkForUpdate();
+        }
+      });
+
+      // Also check periodically while open (every 30 minutes)
+      setInterval(checkForUpdate, 30 * 60 * 1000);
     },
   });
 
